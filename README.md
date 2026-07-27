@@ -1,80 +1,102 @@
-# Disclaimer
+# discordo-mcp
+
+`discordo-mcp` is a compact, read-only MCP server for navigating Discord from
+LLM clients. It is a standalone fork of
+[ayn2op/discordo](https://github.com/ayn2op/discordo): the TUI has been removed,
+while Discordo's existing normal-user token session and browser-compatible
+Discord transport are retained.
 
 > [!IMPORTANT]
-> Automated user accounts or "self-bots" are against Discord's Terms of Service. I am not responsible for any loss caused by using "self-bots" or Discordo.
+> Automated user accounts or self-bots are against Discord's Terms of Service.
+> This project is read-only, but it still authenticates as a normal Discord
+> user. Use it at your own risk and protect your token.
 
-# Discordo &middot; [![discord](https://img.shields.io/discord/1297292231299956788?color=5865F2&logo=discord&logoColor=white)](https://discord.com/invite/VzF9UFn2aB) [![ci](https://github.com/ayn2op/discordo/actions/workflows/ci.yml/badge.svg)](https://github.com/ayn2op/discordo/actions/workflows/ci.yml) [![Go Report Card](https://goreportcard.com/badge/github.com/ayn2op/discordo)](https://goreportcard.com/report/github.com/ayn2op/discordo) [![license](https://img.shields.io/github/license/ayn2op/discordo?logo=github)](https://github.com/ayn2op/discordo/blob/master/LICENSE)
+## Features
 
-Discordo is a lightweight, secure, and feature-rich Discord terminal client. Heavily work-in-progress, expect breaking changes.
+- stdio MCP transport
+- environment-only authentication through `DISCORDO_TOKEN`
+- compact, normalized JSON rather than raw Discord payloads
+- guild, channel, direct-message, and message navigation
+- paginated message history ordered oldest to newest
+- reply context, attachment metadata, text-bearing embeds, and reaction counts
+- no send, edit, delete, react, typing, read-state, or attachment-download tools
 
-![Preview](.github/preview.png)
-![Picker](.github/picker.png)
+The MCP server initializes immediately. Discord-backed tool calls wait up to 15
+seconds for the gateway session to become ready; if it is still connecting,
+the tool returns a retryable error.
 
-## Installation
-
-### Prebuilt binaries
-
-You can download and install a [prebuilt binary here](https://nightly.link/ayn2op/discordo/workflows/ci/main) for Windows, macOS, or Linux.
-
-### Package managers
-
-- Arch Linux: `yay -S discordo-git`
-- Gentoo (available on the guru repos as a live ebuild): `emerge net-im/discordo`
-- FreeBSD: `pkg install discordo` or via the ports system `make -C /usr/ports/net-im/discordo install clean`.
-- Nix: Add `pkgs.discordo` to `environment.systemPackages` or `home.packages`.
-
-- Windows (Scoop):
+## Install
 
 ```sh
-scoop bucket add vvxrtues https://github.com/vvirtues/bucket
-scoop install discordo
+go install github.com/vitorpy/discordo-mcp/cmd/discordo-mcp@latest
 ```
 
-### Building from source
-
-```bash
-git clone https://github.com/ayn2op/discordo
-cd discordo
-go build .
-```
-
-## Usage
-
-### Token (UI, recommended)
-
-1. Run the `discordo` executable with no arguments.
-
-2. Enter your token and click on the "Login" button to save it.
-
-### Token (environment variable)
-
-Set the value of the `DISCORDO_TOKEN` environment variable to the authentication token to log in with.
+Or build from a checkout:
 
 ```sh
-DISCORDO_TOKEN="[REDACTED_DISCORD_TOKEN]" discordo
+git clone https://github.com/vitorpy/discordo-mcp
+cd discordo-mcp
+go build ./cmd/discordo-mcp
 ```
 
-### QR (UI)
+## Configure an MCP client
 
-1. Run the `discordo` executable with no arguments.
+`discordo-mcp` communicates on stdout, so configure it as a stdio server and
+provide the token only through its environment:
 
-2. Click on the "Login with QR" button.
+```json
+{
+  "mcpServers": {
+    "discord": {
+      "command": "discordo-mcp",
+      "env": {
+        "DISCORDO_TOKEN": "your-discord-user-token"
+      }
+    }
+  }
+}
+```
 
-3. Follow the instructions in the QR Login screen.
+Logs are written to the platform cache directory by default, never stdout.
+The optional CLI flags are:
 
-## Configuration
+```text
+--log-path PATH
+--log-level debug|info|warn|error
+--version
+```
 
-The configuration file allows you to configure and customize the behavior, keybindings, and theme of the application.
+## Tools
 
-- Unix: `$XDG_CONFIG_HOME/discordo/config.toml` or `$HOME/.config/discordo/config.toml`
-- Darwin: `$HOME/Library/Application Support/discordo/config.toml`
-- Windows: `%AppData%/discordo/config.toml`
+| Tool | Result |
+| --- | --- |
+| `discord_get_current_user` | Authenticated user |
+| `discord_list_guilds` | Visible guilds |
+| `discord_list_channels` | Viewable channels in one guild |
+| `discord_list_direct_messages` | Direct-message channels, newest activity first |
+| `discord_get_channel` | Metadata for one channel |
+| `discord_get_messages` | One page of normalized messages |
+| `discord_get_message` | One normalized message |
 
-Discordo uses the default configuration if a configuration file is not found in the aforementioned path; however, the default configuration file is not written to the path. [The default configuration can be found here](./internal/config/config.toml).
+`discord_get_messages` accepts `channel_id`, optional `before`, and optional
+`limit` (default 50, maximum 100). Results are oldest-to-newest. When
+`next_before` is present, pass it as `before` to continue toward older history;
+it indicates that another page may exist.
+
+All Discord IDs are JSON strings and all timestamps are RFC3339. Every tool is
+annotated read-only and idempotent in MCP metadata.
+
+## Development
+
+```sh
+go test ./...
+go vet ./...
+go build ./cmd/discordo-mcp
+```
 
 ## License
 
-Copyright (C) 2025-present ayn2op
+Copyright (C) 2025-present ayn2op and contributors.
 
-This project is licensed under the GNU General Public License v3.0 (GPL-3.0).
-See the [LICENSE](./LICENSE) file for the full license text.
+This fork remains licensed under the GNU General Public License v3.0
+(GPL-3.0). See [LICENSE](LICENSE).
